@@ -77,7 +77,7 @@
       if (li.classList.contains("create-new")) {
         await addSkillByName(li.dataset.name);
       } else if (li.dataset.id) {
-        await addSkillById(li.dataset.id);
+        await addSkillById(li.dataset.id, li.textContent);
       }
       hideInput();
     });
@@ -90,7 +90,7 @@
 
         const first = suggestions.querySelector("li");
         if (first && first.dataset.id) {
-          await addSkillById(first.dataset.id);
+          await addSkillById(first.dataset.id, first.textContent);
         } else {
           await addSkillByName(q);
         }
@@ -123,7 +123,7 @@
       }
     });
 
-    async function addSkillById(skillId) {
+    async function addSkillById(skillId, name) {
       const res = await fetch(addUrl, {
         method: "POST",
         headers: {
@@ -134,7 +134,7 @@
       });
       if (res.ok) {
         const skill = await res.json();
-        appendChip(skill.id, skill.name);
+        if (skill.added) appendChip(skill.skill_id, name);
       }
     }
 
@@ -149,7 +149,7 @@
       });
       if (res.ok) {
         const skill = await res.json();
-        appendChip(skill.id, skill.name);
+        if (skill.added) appendChip(skill.skill_id, name);
       }
     }
 
@@ -159,7 +159,8 @@
       const chip = document.createElement("span");
       chip.className = "skill-chip";
       chip.dataset.id = id;
-      chip.innerHTML = `${name} <button type="button" class="remove-skill-btn" aria-label="Удалить" title="Удалить">×</button>`;
+      chip.innerHTML = `<button type="button" class="remove-skill-btn" aria-label="Удалить" title="Удалить">×</button>`;
+      chip.prepend(name, " ");
 
       container.insertBefore(chip, addBtn);
 

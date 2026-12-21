@@ -1,5 +1,9 @@
 /team_finder/media/
 
+/media/
+/staticfiles/
+*.dump
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
