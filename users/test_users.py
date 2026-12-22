@@ -1,14 +1,17 @@
 from io import BytesIO
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 from pytest_django.asserts import assertContains, assertRedirects
 
-from .models import User, normalize_phone
+from service import normalize_phone
 
-pytestmark = pytest.mark.django_db
+User = get_user_model()
+
+pytestmark = pytest.mark.django_d
 
 
 def test_registration_and_avatar(client, registration_data):

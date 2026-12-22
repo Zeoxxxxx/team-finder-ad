@@ -1,23 +1,10 @@
-from django import forms
 from django.contrib import admin
+from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
-from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 
-from .models import User
+from .forms import AdminChangeForm, AdminCreationForm
 
-
-class AdminCreationForm(AdminUserCreationForm):
-    class Meta:
-        model = User
-        fields = ("email", "name", "surname")
-
-
-class AdminChangeForm(UserChangeForm):
-    phone = forms.CharField(label="Телефон", required=False, max_length=12)
-
-    class Meta:
-        model = User
-        fields = "__all__"
+User = get_user_model()
 
 
 @admin.register(User)

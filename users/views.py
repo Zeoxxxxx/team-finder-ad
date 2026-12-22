@@ -1,21 +1,27 @@
-from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth import (
+    get_user_model,
+    login,
+    logout,
+    update_session_auth_hash,
+)
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
-from django.core.paginator import Paginator
 from django.db.models import Count, Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
 from projects.models import Project
+from service import paginate
 
 from .forms import LoginForm, ProfileForm, RegistrationForm
-from .models import User
+
+User = get_user_model()
 
 
 @require_GET
 def user_list(request):
     participants = User.objects.order_by("id")
-    page = Paginator(participants, 12).get_page(request.GET.get("page"))
+    page = paginate(request, participants)
     return render(
         request,
         "users/participants.html",
@@ -37,7 +43,7 @@ def user_detail(request, user_id):
 
 @require_http_methods(["GET", "POST"])
 def register(request):
-    form = RegistrationForm(request.POST if request.method == "POST" else None)
+    form = RegistrationForm(request.POST or None)
     if form.is_valid():
         login(request, form.save())
         return redirect("projects:list")
@@ -46,7 +52,7 @@ def register(request):
 
 @require_http_methods(["GET", "POST"])
 def login_view(request):
-    form = LoginForm(request.POST if request.method == "POST" else None)
+    form = LoginForm(request.POST or None)
     if form.is_valid():
         login(request, form.user)
         return redirect("projects:list")
@@ -63,8 +69,8 @@ def logout_view(request):
 @require_http_methods(["GET", "POST"])
 def edit_profile(request):
     form = ProfileForm(
-        request.POST if request.method == "POST" else None,
-        request.FILES if request.method == "POST" else None,
+        request.POST or None,
+        request.FILES or None,
         instance=request.user,
     )
     if form.is_valid():
@@ -76,9 +82,7 @@ def edit_profile(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def change_password(request):
-    form = PasswordChangeForm(
-        request.user, request.POST if request.method == "POST" else None
-    )
+    form = PasswordChangeForm(request.user, request.POST or None)
     if form.is_valid():
         user = form.save()
         update_session_auth_hash(request, user)

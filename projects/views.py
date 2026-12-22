@@ -1,9 +1,9 @@
 import json
+from http import HTTPStatus
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count
 from django.http import JsonResponse
@@ -14,6 +14,15 @@ from django.views.decorators.http import (
     require_http_methods,
     require_POST,
 )
+
+from constants import (
+    BIGINT_MAX_DIGITS,
+    BIGINT_MAX_VALUE,
+    SKILL_NAME_MAX_LENGTH,
+    SKILL_NAME_MIN_LENGTH,
+    SKILL_SUGGESTIONS_LIMIT,
+)
+from service import get_owned_project, paginate
 
 from .forms import ProjectForm
 from .models import Project, Skill
@@ -29,7 +38,7 @@ def project_list(request):
     )
     if active_skill:
         projects = projects.filter(skills__name=active_skill)
-    page = Paginator(projects, 12).get_page(request.GET.get("page"))
+    page = paginate(request, projects)
     context = {
         "projects": projects,
         "page_obj": page,
@@ -54,30 +63,19 @@ def project_detail(request, project_id):
     )
 
 
-def get_owned_project(user, project_id):
-    if not user.is_authenticated:
-        raise PermissionDenied
-    project = get_object_or_404(Project, pk=project_id)
-    if user.pk != project.owner_id:
-        raise PermissionDenied
-    return project
-
-
 @login_required
 @require_http_methods(["GET", "POST"])
 def project_form(request, project_id=None):
     is_edit = project_id is not None
     project = get_owned_project(request.user, project_id) if is_edit else None
-    form = ProjectForm(
-        request.POST if request.method == "POST" else None, instance=project
-    )
+    form = ProjectForm(request.POST or None, instance=project)
     if form.is_valid():
         with transaction.atomic():
             project = form.save(commit=False)
             project.owner = request.user
             project.save()
             project.participants.add(request.user)
-        return redirect("projects:detail", project_id=project.pk)
+        return redirect(project)
     return render(
         request,
         "projects/create-project.html",
@@ -119,7 +117,7 @@ def skill_suggestions(request):
     prefix = request.GET.get("q", "").strip()
     skills = Skill.objects.filter(name__istartswith=prefix).values(
         "id", "name"
-    )[:10]
+    )[:SKILL_SUGGESTIONS_LIMIT]
     return JsonResponse(list(skills), safe=False)
 
 
@@ -134,11 +132,14 @@ def add_skill(request, project_id):
             else request.POST
         )
     except ValueError:
-        return JsonResponse({"error": "Некорректный JSON."}, status=400)
+        return JsonResponse(
+            {"error": "Некорректный JSON."}, status=HTTPStatus.BAD_REQUEST
+        )
 
     if not isinstance(data, dict) or ("skill_id" in data) == ("name" in data):
         return JsonResponse(
-            {"error": "Укажите skill_id или name."}, status=400
+            {"error": "Укажите skill_id или name."},
+            status=HTTPStatus.BAD_REQUEST,
         )
 
     if "skill_id" in data:
@@ -146,25 +147,29 @@ def add_skill(request, project_id):
         if (
             not skill_id.isascii()
             or not skill_id.isdecimal()
-            or len(skill_id) > 19
-            or int(skill_id) > 2**63 - 1
+            or len(skill_id) > BIGINT_MAX_DIGITS
+            or int(skill_id) > BIGINT_MAX_VALUE
         ):
             return JsonResponse(
-                {"error": "Некорректный skill_id."}, status=400
+                {"error": "Некорректный skill_id."},
+                status=HTTPStatus.BAD_REQUEST,
             )
         skill = get_object_or_404(Skill, pk=skill_id)
         created = False
     else:
-        name = data["name"]
+        raw_name = data["name"]
+        name = raw_name.strip() if isinstance(raw_name, str) else ""
         if (
-            not isinstance(name, str)
-            or not 1 <= len(name.strip()) <= 124
+            not SKILL_NAME_MIN_LENGTH <= len(name) <= SKILL_NAME_MAX_LENGTH
             or "\x00" in name
         ):
-            return JsonResponse(
-                {"error": "Введите от 1 до 124 символов."}, status=400
+            message = (
+                f"Введите от {SKILL_NAME_MIN_LENGTH} "
+                f"до {SKILL_NAME_MAX_LENGTH} символов"
             )
-        name = name.strip()
+            return JsonResponse(
+                {"error": message}, status=HTTPStatus.BAD_REQUEST
+            )
         skill, created = Skill.objects.get_or_create(
             name__iexact=name, defaults={"name": name}
         )
