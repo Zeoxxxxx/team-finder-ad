@@ -11,7 +11,7 @@ from service import normalize_phone
 
 User = get_user_model()
 
-pytestmark = pytest.mark.django_d
+pytestmark = pytest.mark.django_db
 
 
 def test_registration_and_avatar(client, registration_data):
